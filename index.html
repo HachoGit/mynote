@@ -140,6 +140,21 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
 .pn li.nt>button:first-child{padding-left:38px}
 .pn li.add>button{padding-left:38px;color:var(--blue);font-size:14px}
 .pn .fdname{font-size:12px;color:var(--sub)}
+.pn .scount{font-size:13px;color:var(--sub);padding:6px 16px;background:light-dark(#f3f5f8,#232831);border-bottom:1px solid var(--line)}
+.pn li.hit{flex-direction:column;align-items:stretch}
+.pn li.hit>button{padding:8px 16px}
+.pn li>button.snip{display:block;font-size:13px;color:light-dark(#4a5260,#b9c0ca);line-height:1.6;margin:0 16px 6px;padding:2px 0 2px 10px;min-height:0;border-left:2px solid #e8d98a;border-radius:0;overflow-wrap:anywhere;width:auto}
+.pn li.hit>button:first-child{padding-bottom:2px}
+.pn li.hit .sqs em{margin-left:0}
+.pn .snip:active{background:light-dark(#fff3cc,#3a3216)}
+.pn .more{font-size:12px;color:var(--blue);margin-top:2px;display:block}
+.pn mark,.pn b mark{background:#ffe066;color:#22262c;padding:0 1px;border-radius:2px}
+.findbar{display:flex;align-items:center;gap:4px;background:light-dark(#fff8d6,#3a3216);border-radius:8px;padding:2px 4px 2px 12px;margin:0 0 8px;font-size:14px}
+.findbar[hidden]{display:none}
+.findbar span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.findbar button{min-width:44px;font-size:16px;border:1px solid var(--line);background:var(--paper);padding:0}
+::highlight(fh){background-color:#ffe066;color:#22262c}
+::highlight(fhcur){background-color:#ffb300;color:#22262c}
 .pn .hd .on{background:#ffffff26}
 .pn .tip{font-size:12px;color:var(--sub);margin:0;padding:6px 16px;background:light-dark(#fff8e6,#2a2418)}
 .pn li.fd.trash>button.ft{color:var(--sub)}
@@ -198,6 +213,7 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
     <span class="sp"></span>
     <label class="sw">暗記ツール<input type="checkbox" id="memo"><i></i></label>
   </div>
+  <div class="findbar" id="findBar" hidden><span id="findInfo"></span><button id="findUp" aria-label="前のヒット">↑</button><button id="findDown" aria-label="次のヒット">↓</button><button id="findClose" aria-label="検索を閉じる">✕</button></div>
   </div>
   <div class="card">
     <div class="tools" id="tools">
@@ -378,7 +394,7 @@ function normalize(root=ed){
 
 function load(){
   const n=cur();st.cur=n.id;
-  pos=-1;
+  pos=-1;clearFind();
   title.value=n.title;ed.innerHTML=n.html;normalize();hist=[ed.innerHTML];hi=0;
   /* 表示用に整えた形をそのまま保存形にする（開いただけで「編集した」扱いにしない） */
   {const canon=ed.innerHTML.replace(/ id="sec\d+"/g,'');if(canon!==n.html)n.html=canon}
@@ -426,7 +442,7 @@ title.addEventListener('blur',()=>{if(checkTitle()){toast(`このフォルダに
 const memo=$('#memo');
 memo.addEventListener('change',()=>{
   pos=-1;
-  if(memo.checked){normalize();snap()}
+  if(memo.checked){normalize();snap();if(fRanges.length)clearFind()}
   document.body.classList.toggle('memo',memo.checked);
   $('#bNext').disabled=$('#bPrev').disabled=!memo.checked;
   ed.contentEditable=memo.checked?'false':'true';title.readOnly=memo.checked;updTools();
@@ -733,6 +749,113 @@ $('#cfOk').onclick=()=>{cfDlg.classList.remove('on');cfCb&&cfCb()};
 $('#cfNo').onclick=()=>cfDlg.classList.remove('on');
 cfDlg.addEventListener('click',e=>{if(e.target===cfDlg)cfDlg.classList.remove('on')});
 
+/* ===== 検索 ===== */
+/* 全角・半角、大文字・小文字、空白の有無を区別しない。丸数字（①など）は「1」と混ざらないようそのまま */
+const KEEP=/[①-⓿❶-➓㉑-㉟㊱-㊿]/;
+function nch(c){if(/\s/.test(c))return '';if(KEEP.test(c))return c;return c.normalize('NFKC').toLowerCase().replace(/\s/g,'')}
+const nstr=t=>[...(t||'')].map(nch).join('');
+const BLK='P,H1,H2,H3,H4,LI,DIV,BLOCKQUOTE';
+/* 本文の文字を段落ごとに区切って集める（段落をまたいでヒットしないよう区切りを入れる） */
+function segsOf(root){
+  const segs=[],tw=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n,prevBlk=null;
+  while(n=tw.nextNode()){
+    let b=n.parentElement;while(b&&b!==root&&!b.matches(BLK))b=b.parentElement;
+    if(segs.length&&b!==prevBlk)segs.push({node:null,text:'\u0000'});
+    segs.push({node:n,text:n.nodeValue});prevBlk=b;
+  }
+  return segs;
+}
+function indexSegs(segs){
+  let ns='';const map=[];
+  segs.forEach((g,i)=>{let j=0;for(const ch of g.text){const o=g.node?nch(ch):'\u0000';for(const x of o){ns+=x;map.push({s:i,o:j,l:ch.length})}j+=ch.length}});
+  return{ns,map};
+}
+function findHits(ns,terms){
+  const hs=[];
+  for(const t of terms){let i=ns.indexOf(t);while(i>=0){hs.push([i,i+t.length-1]);i=ns.indexOf(t,i+1)}}
+  hs.sort((a,b)=>a[0]-b[0]||b[1]-a[1]);
+  const out=[];for(const h of hs){const l=out[out.length-1];if(l&&h[0]<=l[1])l[1]=Math.max(l[1],h[1]);else out.push([h[0],h[1]])}
+  return out;
+}
+const sTerms=()=>q.value.split(/[\s　]+/).map(nstr).filter(Boolean);
+const sCache=new Map();
+function noteIdx(n){
+  let c=sCache.get(n.id);
+  if(!c||c.html!==n.html){
+    const d=document.createElement('div');d.innerHTML=n.html;
+    const segs=segsOf(d),ix=indexSegs(segs);
+    const starts=[];let p=0;segs.forEach(g=>{starts.push(p);p+=g.text.length});
+    c={html:n.html,segs,starts,orig:segs.map(g=>g.text).join(''),...ix};sCache.set(n.id,c);
+  }
+  return c;
+}
+/* 元の文字列での位置に直す */
+const origPos=(c,i,end)=>{const m=c.map[i];return c.starts[m.s]+m.o+(end?m.l:0)};
+function markText(text,ranges){
+  let h='',p=0;for(const[a,b]of ranges){h+=esc(text.slice(p,a))+'<mark>'+esc(text.slice(a,b))+'</mark>';p=b}
+  return h+esc(text.slice(p));
+}
+const SNIP=20;
+function snippets(c,hits){
+  const hs=hits.map(([a,b])=>[origPos(c,a,false),origPos(c,b,true)]);
+  const wins=[];
+  hs.forEach(([a,b],k)=>{const w=wins[wins.length-1];if(w&&a<=w.e){w.e=Math.max(w.e,b+SNIP);w.hs.push([a,b])}else wins.push({s:Math.max(0,a-SNIP),e:b+SNIP,k,hs:[[a,b]]})});
+  return wins.map(w=>{
+    const e=Math.min(c.orig.length,w.e),t=c.orig.slice(w.s,e);
+    const body=markText(t,w.hs.map(([a,b])=>[a-w.s,b-w.s])).replace(/\u0000/g,' ');
+    return{k:w.k,html:(w.s>0?'…':'')+body+(e<c.orig.length?'…':'')};
+  });
+}
+function titleMarked(n,terms){
+  const t=tName(n),segs=[{node:true,text:t}],ix=indexSegs(segs),hs=findHits(ix.ns,terms);
+  const c={map:ix.map,starts:[0]};
+  return{html:hs.length?markText(t,hs.map(([a,b])=>[origPos(c,a,false),origPos(c,b,true)])):esc(t),n:hs.length};
+}
+function renderSearch(terms){
+  let notes=0,places=0;
+  const rows=live().map(n=>{
+    const c=noteIdx(n),tn=nstr(tName(n));
+    if(!terms.every(t=>tn.includes(t)||c.ns.includes(t)))return null;
+    const hits=findHits(c.ns,terms),tm=titleMarked(n,terms);
+    return{n,c,hits,tm};
+  }).filter(Boolean).sort((a,b)=>byTitle(a.n,b.n));
+  const html=rows.map(({n,c,hits,tm})=>{
+    notes++;places+=hits.length+tm.n;
+    const sn=snippets(c,hits),show=sn.slice(0,3);
+    const shownHits=show.length?(sn[show.length]?sn[show.length].k:hits.length):0;
+    return `<li class="nt hit ${n.id===st.cur?'cur':''}"><button data-o="${n.id}" data-k="0"><b>${tm.html}</b><span class="sqs"><em>${esc(fName(validF(n.folder)))}・${hits.length+tm.n}か所</em></span></button>`+
+      show.map(w=>`<button class="snip" data-o="${n.id}" data-k="${w.k}">${w.html}</button>`).join('')+
+      (hits.length>shownHits?`<span class="more" style="padding:0 16px 6px">ほか${hits.length-shownHits}か所</span>`:'')+`</li>`;
+  }).join('');
+  list.innerHTML=`<li class="scount">${notes}件のノート・${places}か所</li>`+(html||'<li><button disabled>該当するノートがありません</button></li>');
+}
+
+/* ノートの中でヒット箇所を移動（画面のHTMLは変えず、CSSの強調表示を使う） */
+const HL=typeof CSS!=='undefined'&&CSS.highlights&&typeof Highlight!=='undefined';
+let fRanges=[],fCur=0,fTerms=[],fLabel='';
+function clearFind(){fRanges=[];if(HL){CSS.highlights.delete('fh');CSS.highlights.delete('fhcur')}$('#findBar').hidden=true}
+function startFind(terms,label,k){
+  clearFind();if(!terms.length)return;
+  const segs=segsOf(ed),ix=indexSegs(segs),hits=findHits(ix.ns,terms);
+  fRanges=hits.map(([a,b])=>{const m1=ix.map[a],m2=ix.map[b],r=document.createRange();r.setStart(segs[m1.s].node,m1.o);r.setEnd(segs[m2.s].node,m2.o+m2.l);return r});
+  fTerms=terms;fLabel=label;
+  if(!fRanges.length){toast('本文にはヒットしませんでした（タイトルのみ）');return}
+  if(HL)CSS.highlights.set('fh',new Highlight(...fRanges));
+  $('#findBar').hidden=false;goFind(Math.min(k||0,fRanges.length-1));
+}
+function goFind(i){
+  if(!fRanges.length)return;
+  fCur=(i+fRanges.length)%fRanges.length;
+  $('#findInfo').textContent=`「${fLabel}」 ${fCur+1} / ${fRanges.length}`;
+  if(HL)CSS.highlights.set('fhcur',new Highlight(fRanges[fCur]));
+  const r=fRanges[fCur].getBoundingClientRect();
+  scrollTo({top:Math.max(0,scrollY+r.top-innerHeight*0.45),behavior:'smooth'});
+}
+$('#findUp').onclick=()=>goFind(fCur-1);
+$('#findDown').onclick=()=>goFind(fCur+1);
+$('#findClose').onclick=clearFind;
+ed.addEventListener('input',()=>{if(fRanges.length)clearFind()});
+
 /* ノート一覧（フォルダごと） */
 const drawer=$('#drawer'),list=$('#list'),q=$('#q');
 let org=false;
@@ -744,12 +867,8 @@ function noteLi(n,showF){
 }
 function renderList(){
   $('#bOrg').classList.toggle('on',org);$('#bOrg').textContent=org?'完了':'整理';$('#orgTip').hidden=!org;
-  const k=q.value.trim();
-  if(k){
-    const ns=live().filter(n=>(n.title||'').includes(k)||n.html.replace(/<[^>]+>/g,'').includes(k)).sort(byTitle);
-    list.innerHTML=ns.length?ns.map(n=>noteLi(n,true)).join(''):'<li><button disabled>該当するノートがありません</button></li>';
-    return;
-  }
+  const terms=sTerms();
+  if(terms.length){renderSearch(terms);return}
   const groups=[...st.folders].sort(byName).map(f=>({id:f.id,name:f.name}));
   if(live().some(n=>!validF(n.folder))||!groups.length)groups.push({id:'',name:'未分類'});
   let html=groups.map(g=>{
@@ -824,7 +943,12 @@ drawer.addEventListener('click',e=>{
   if(e.target.dataset.close!==undefined){closeDrawer();return}
   const t=k=>e.target.closest(`[data-${k}]`);
   let x;
-  if(x=t('o'))return openNote(x.dataset.o);
+  if(x=t('o')){
+    const terms=sTerms(),label=q.value.trim().replace(/[\s\u3000]+/g,' ');
+    openNote(x.dataset.o);
+    if(terms.length&&x.dataset.k!==undefined)startFind(terms,label,+x.dataset.k);
+    return;
+  }
   if(x=t('nf'))return addNote(x.dataset.nf);
   if(x=t('ft')){const id=x.dataset.ft;st.open[id]=id==='_'?st.open[id]===false:!st.open[id];save();renderList();return}
   if(x=t('fr')){const f=st.folders.find(f=>f.id===x.dataset.fr);askName('フォルダ名を変更',f.name,name=>{f.name=name;f.updated=Date.now();save();renderList();renderFsel()},null,v=>folderDup(v,f.id)?`フォルダ「${v}」はすでにあります`:'');return}
@@ -850,7 +974,7 @@ drawer.addEventListener('click',e=>{
     confirmDel(`「${tName(n)}」を完全に削除しますか？`,'この操作は取り消せません。','完全に削除',()=>{st.notes=st.notes.filter(m=>m!==n);st.deleted[n.id]=Date.now();save();renderList();toast('完全に削除しました')});
   }
 });
-q.addEventListener('input',renderList);
+let qT;q.addEventListener('input',()=>{clearTimeout(qT);qT=setTimeout(renderList,120)});
 function flush(){
   clearTimeout(saveT);const n=cur();
   const h=ed.cloneNode(true);h.querySelectorAll('.open').forEach(r=>r.classList.remove('open'));

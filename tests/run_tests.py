@@ -207,6 +207,33 @@ def main():
         pg.click("#atBtn"); pg.wait_for_timeout(150); pg.click("#cfOk"); pg.wait_for_timeout(150)
         check("そのボタンで記録できる", marks() == 11, str(marks()))
 
+        # ---- 検索 ----
+        pg.click("#bNew"); pg.fill("#title", "検索テストA"); pg.click("#ed")
+        pg.keyboard.type("第３２条の規定により返還を受ける。"); pg.keyboard.press("Enter")
+        pg.keyboard.type("あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほ。"); pg.keyboard.press("Enter")
+        pg.keyboard.type("①の場合も同様。ABCを含む。返還時の扱い。")
+        pg.click("#bNew"); pg.fill("#title", "検索テストB"); pg.click("#ed"); pg.keyboard.type("返還はない。"); pg.wait_for_timeout(600)
+        def search(word):
+            if not pg.is_visible("#q"): pg.click("#bList"); pg.wait_for_timeout(300)
+            pg.fill("#q", word); pg.wait_for_timeout(350)
+            return pg.inner_text("#list")
+        r = search("32 規定")
+        check("全角数字を半角で探せる＋複数語のAND", "1件のノート" in r and "検索テストA" in r, r[:80])
+        check("ヒットした部分の前後を表示", pg.evaluate("()=>[...document.querySelectorAll('#list .snip mark')].map(m=>m.textContent).join(',')") == "３２,規定")
+        check("英字の大文字・小文字を区別しない", "検索テストA" in search("abc"))
+        check("丸数字は1と混ざらない", "該当するノートがありません" in search("1の"))
+        r = search("返還")
+        check("件数を表示（ノート数・か所）", "2件のノート・3か所" in r, r.split("\n")[0])
+        check("離れた2か所は前後表示も2つ", pg.locator("#list li.hit:has-text('検索テストA') .snip").count() == 2)
+        check("複数語のどれかがない場合は出さない", "該当するノートがありません" in search("返還 存在しない語"))
+        search("返還"); pg.locator("#list li.hit:has-text('検索テストA') .snip").nth(1).click(); pg.wait_for_timeout(700)
+        check("前後表示をタップするとその場所を開く", pg.input_value("#title") == "検索テストA" and pg.is_visible("#findBar") and "2 / 2" in pg.inner_text("#findInfo"), pg.inner_text("#findInfo"))
+        check("ヒット箇所を強調表示", pg.evaluate("()=>!!(window.CSS&&CSS.highlights&&CSS.highlights.has('fh'))"))
+        pg.click("#findDown"); check("↓で次のヒットへ（最後の次は最初）", "1 / 2" in pg.inner_text("#findInfo"))
+        pg.click("#findUp"); check("↑で前のヒットへ", "2 / 2" in pg.inner_text("#findInfo"))
+        pg.click("#ed"); pg.keyboard.press("End"); pg.keyboard.type("x"); pg.wait_for_timeout(200)
+        check("本文を編集すると検索バーを閉じる", not pg.is_visible("#findBar"))
+
         # ---- スワイプで一覧 ----
         ctx, pg = dev(touch=True)
         cdp = ctx.new_cdp_session(pg)
