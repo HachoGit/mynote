@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <meta name="theme-color" content="#3a4657">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -167,6 +167,8 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
 .sdot[hidden]{display:none}
 .warnbar{background:var(--red);color:#fff;font-weight:700;font-size:14px;border-radius:8px;padding:10px 12px;margin-bottom:8px}
 .warnbar[hidden]{display:none}
+.kbd .dock{display:none}
+.kbd main{padding-bottom:24px}
 .booting main{visibility:hidden}
 .sdot.ok{background:#3ccf7a}.sdot.busy{background:#ffd24a}.sdot.err{background:#ff6b6b}.sdot.off{background:#9aa3ae}
 .fsel{display:flex;align-items:center;gap:6px;padding:8px 12px 0;font-size:13px;color:var(--sub)}
@@ -1186,6 +1188,15 @@ $('#bSaveFile').onclick=()=>{
 $('#bLoad').onclick=()=>importText(bak.value);
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(importText);e.target.value=''};
 
+/* キーボードが出ている間（画面の高さが大きく縮み、入力欄にいるとき）は画面下のバーを隠す */
+{
+  let fullH=innerHeight;
+  const typing=()=>{const a=document.activeElement;return a===ed||a===title||(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))};
+  const chk=()=>{fullH=Math.max(fullH,innerHeight);document.body.classList.toggle('kbd',innerHeight<fullH*0.8&&typing())};
+  addEventListener('resize',chk);
+  document.addEventListener('focusin',chk);document.addEventListener('focusout',()=>setTimeout(chk,100));
+  addEventListener('orientationchange',()=>setTimeout(()=>{fullH=innerHeight;chk()},400));
+}
 addEventListener('pagehide',()=>{flush();writeNow()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&ready){flush();writeNow()}});
 try{document.execCommand('defaultParagraphSeparator',false,'p')}catch(e){}

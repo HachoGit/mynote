@@ -234,6 +234,20 @@ def main():
         pg.click("#ed"); pg.keyboard.press("End"); pg.keyboard.type("x"); pg.wait_for_timeout(200)
         check("本文を編集すると検索バーを閉じる", not pg.is_visible("#findBar"))
 
+        # ---- キーボード表示中の編集 ----
+        pg.click("#bNew"); pg.fill("#title", "長いノート"); pg.click("#ed")
+        for i in range(30):
+            pg.keyboard.type(f"テスト用の行 {i}"); pg.keyboard.press("Enter")
+        check("キーボードで画面の大きさを計算し直す設定", "interactive-widget=resizes-content" in pg.evaluate("()=>document.querySelector('meta[name=viewport]').content"))
+        pg.set_viewport_size({"width": 400, "height": 420}); pg.wait_for_timeout(300)
+        check("キーボード表示中は画面下のバーを隠す", pg.evaluate("()=>document.body.classList.contains('kbd')") and not pg.is_visible(".dock"))
+        pg.evaluate("()=>{const t=document.createTreeWalker(document.querySelector('#ed'),4).nextNode();const r=document.createRange();r.setStart(t,0);r.setEnd(t,2);getSelection().removeAllRanges();getSelection().addRange(r)}")
+        pg.evaluate("scrollTo(0,99999)"); pg.wait_for_timeout(300)
+        top = pg.evaluate("()=>document.querySelector('#tools').getBoundingClientRect().top")
+        check("スクロールしても編集用のバーは画面内に残る", 0 <= top < 420, str(top))
+        pg.set_viewport_size({"width": 400, "height": 800}); pg.wait_for_timeout(300)
+        check("キーボードが閉じたら画面下のバーを戻す", not pg.evaluate("()=>document.body.classList.contains('kbd')") and pg.is_visible(".dock"))
+
         # ---- スワイプで一覧 ----
         ctx, pg = dev(touch=True)
         cdp = ctx.new_cdp_session(pg)
