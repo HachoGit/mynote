@@ -168,6 +168,13 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
 .warnbar{background:var(--red);color:#fff;font-weight:700;font-size:14px;border-radius:8px;padding:10px 12px;margin-bottom:8px}
 .warnbar[hidden]{display:none}
 .kbd .dock{display:none}
+.reading .tools{display:none}
+.tools{flex-wrap:nowrap}
+@media(max-width:600px){.tools{gap:3px;padding:6px 4px}.tools button{padding:0 6px;min-width:36px;font-size:13px}}
+.tools .donebtn{margin-left:auto;background:var(--bar);color:#fff;border-color:var(--bar);font-weight:700}
+.dtset{display:flex;align-items:center;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;cursor:pointer;min-height:44px}
+.dtset input{width:20px;height:20px}
+.dtset small{color:var(--sub);font-size:12px}
 .kbd main{padding-bottom:24px}
 .booting main{visibility:hidden}
 .sdot.ok{background:#3ccf7a}.sdot.busy{background:#ffd24a}.sdot.err{background:#ff6b6b}.sdot.off{background:#9aa3ae}
@@ -225,6 +232,7 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
       <button class="fmt" data-c="p" disabled title="本文">本文</button>
       <button data-c="undo" aria-label="元に戻す">↶</button>
       <button data-c="redo" aria-label="やり直す">↷</button>
+      <button class="donebtn" id="bEditDone" hidden>完了</button>
     </div>
     <div class="sheet">
       <nav id="toc"></nav>
@@ -283,6 +291,7 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
     <label class="ghost" style="display:flex;align-items:center;padding:0 12px;border-radius:8px;min-height:44px;cursor:pointer">ファイルから<input type="file" id="file" accept=".json,.txt" hidden></label>
     <button class="ghost" data-mclose>閉じる</button>
   </div>
+  <label class="dtset"><input type="checkbox" id="dtSet"> ダブルタップで編集（この端末）<small id="dtAuto"></small></label>
 </div></div>
 
 <div class="modal" id="nameDlg"><div class="box">
@@ -397,6 +406,7 @@ function normalize(root=ed){
 function load(){
   const n=cur();st.cur=n.id;
   pos=-1;clearFind();
+  if(dtOn){reading=true;applyMode()}
   title.value=n.title;ed.innerHTML=n.html;normalize();hist=[ed.innerHTML];hi=0;
   /* 表示用に整えた形をそのまま保存形にする（開いただけで「編集した」扱いにしない） */
   {const canon=ed.innerHTML.replace(/ id="sec\d+"/g,'');if(canon!==n.html)n.html=canon}
@@ -412,7 +422,7 @@ function buildToc(){
 }
 function stat(){
   const rs=ed.querySelectorAll('.r');
-  const chars=ed.innerText.replace(/\s/g,'').length;
+  const chars=ed.textContent.replace(/\s/g,'').length; /* innerText は起動中（非表示）だと0になる */
   $('#stat').innerHTML=`<span>文字数 ${chars.toLocaleString()}</span><span>赤 ${rs.length}</span>`;
 }
 function refresh(){buildToc();stat()}
@@ -447,7 +457,8 @@ memo.addEventListener('change',()=>{
   if(memo.checked){normalize();snap();if(fRanges.length)clearFind()}
   document.body.classList.toggle('memo',memo.checked);
   $('#bNext').disabled=$('#bPrev').disabled=!memo.checked;
-  ed.contentEditable=memo.checked?'false':'true';title.readOnly=memo.checked;updTools();
+  if(!memo.checked&&dtOn)reading=true;
+  applyMode();
   ed.querySelectorAll('.open').forEach(x=>x.classList.remove('open'));
   ed.querySelectorAll('.r,.t').forEach(r=>{if(memo.checked)r.tabIndex=0;else r.removeAttribute('tabindex')});
   if(!memo.checked)persist();
@@ -549,6 +560,68 @@ $('#marks').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();op
 $('#recList').onclick=e=>{const b=e.target.closest('[data-rk]');if(!b)return;removeRec(b.dataset.rk);renderRecDlg();toast('記録を削除しました')};
 $('#recClose').onclick=()=>recDlg.classList.remove('on');
 recDlg.addEventListener('click',e=>{if(e.target===recDlg)recDlg.classList.remove('on')});
+
+/* ===== スマホは「読む」が基本：ダブルタップで編集、「完了」で読むに戻る（PC は今までどおり） ===== */
+const DTKEY='rironMyNote.dt';
+const touchFirst=matchMedia('(hover: none) and (pointer: coarse)').matches;
+let dtPref=null;try{dtPref=localStorage.getItem(DTKEY)}catch(e){}
+let dtOn=dtPref==='on'?true:dtPref==='off'?false:touchFirst;
+let reading=dtOn;
+function applyMode(){
+  const rd=dtOn&&reading&&!memo.checked;
+  document.body.classList.toggle('reading',rd);
+  ed.contentEditable=(memo.checked||rd)?'false':'true';
+  title.readOnly=memo.checked||rd;
+  $('#bEditDone').hidden=!dtOn||memo.checked;
+  updTools();
+}
+function rangeAt(x,y){
+  let r=null;
+  if(document.caretRangeFromPoint)r=document.caretRangeFromPoint(x,y);
+  else if(document.caretPositionFromPoint){const p=document.caretPositionFromPoint(x,y);if(p){r=document.createRange();r.setStart(p.offsetNode,p.offset)}}
+  if(r&&ed.contains(r.startContainer)){r.collapse(true);return r}
+  return null;
+}
+let suppressUntil=0;
+/* 編集に切り替えた直後の、端末自身のタップ処理（カーソル移動）は無視する */
+['mousedown','click'].forEach(t=>ed.addEventListener(t,e=>{if(Date.now()<suppressUntil){e.preventDefault();e.stopPropagation()}},true));
+function enterEdit(x,y){
+  /* 書式ボタンが出て本文が下にずれる前に、カーソルの位置を決めておく */
+  const r=x==null?null:rangeAt(x,y);
+  const top0=ed.getBoundingClientRect().top;
+  reading=false;applyMode();
+  const dy=ed.getBoundingClientRect().top-top0;if(dy)scrollBy(0,dy); /* 指の下の文字がずれないように */
+  suppressUntil=Date.now()+600;
+  ed.focus({preventScroll:true});
+  const s=getSelection();s.removeAllRanges();
+  if(r)s.addRange(r);else{const e2=document.createRange();e2.selectNodeContents(ed);e2.collapse(false);s.addRange(e2)}
+}
+$('#bEditDone').onclick=()=>{
+  if(!dtOn)return;
+  flush();reading=true;applyMode();
+  const a=document.activeElement;if(a&&a.blur)a.blur();getSelection().removeAllRanges();
+};
+/* ダブルタップの判定（指の操作だけ。PC のダブルクリックは今までどおり単語選択） */
+{
+  let lastT=0,lx=0,ly=0,hint=0;try{hint=+localStorage.getItem('rironMyNote.dthint')||0}catch(e){}
+  ed.addEventListener('pointerup',e=>{
+    if(!dtOn||!reading||memo.checked||e.pointerType==='mouse')return;
+    const now=Date.now();
+    if(now-lastT<350&&Math.abs(e.clientX-lx)<30&&Math.abs(e.clientY-ly)<30){lastT=0;e.preventDefault();enterEdit(e.clientX,e.clientY);return}
+    lastT=now;lx=e.clientX;ly=e.clientY;
+    setTimeout(()=>{if(lastT===now&&reading&&!memo.checked&&hint<3&&!getSelection().toString()){hint++;try{localStorage.setItem('rironMyNote.dthint',hint)}catch(e){}toast('ダブルタップで編集できます')}},380);
+  });
+  ed.addEventListener('dblclick',e=>{if(dtOn&&reading&&!memo.checked){e.preventDefault();enterEdit(e.clientX,e.clientY)}});
+  title.addEventListener('dblclick',()=>{if(dtOn&&reading&&!memo.checked){reading=false;applyMode();title.focus()}});
+}
+/* 端末ごとの設定（同期・保存の画面） */
+const dtSet=$('#dtSet');
+const renderDt=()=>{dtSet.checked=dtOn;$('#dtAuto').textContent=dtPref?'':'（自動で判定）'};
+dtSet.onchange=()=>{
+  dtOn=dtSet.checked;dtPref=dtOn?'on':'off';try{localStorage.setItem(DTKEY,dtPref)}catch(e){}
+  reading=dtOn;applyMode();renderDt();
+};
+renderDt();
 
 /* 目次 */
 toc.addEventListener('click',e=>{
@@ -940,7 +1013,7 @@ $('#bList').onclick=openDrawer;
 }
 $('#bNewF').onclick=()=>askName('新しいフォルダ','',name=>{newFolder(name);renderList();renderFsel();toast(`フォルダ「${name}」を作りました`)},null,v=>folderDup(v)?`フォルダ「${v}」はすでにあります`:'');
 function openNote(id){flush();st.cur=id;save();memo.checked=false;memo.dispatchEvent(new Event('change'));load();closeDrawer();scrollTo(0,0)}
-function addNote(folder){flush();const n=blank();n.folder=folder;st.notes.push(n);st.cur=n.id;save();memo.checked=false;memo.dispatchEvent(new Event('change'));load();closeDrawer();title.focus()}
+function addNote(folder){flush();const n=blank();n.folder=folder;st.notes.push(n);st.cur=n.id;save();memo.checked=false;memo.dispatchEvent(new Event('change'));load();closeDrawer();reading=false;applyMode();title.focus()}
 drawer.addEventListener('click',e=>{
   if(e.target.dataset.close!==undefined){closeDrawer();return}
   const t=k=>e.target.closest(`[data-${k}]`);

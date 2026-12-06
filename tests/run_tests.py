@@ -248,6 +248,34 @@ def main():
         pg.set_viewport_size({"width": 400, "height": 800}); pg.wait_for_timeout(300)
         check("キーボードが閉じたら画面下のバーを戻す", not pg.evaluate("()=>document.body.classList.contains('kbd')") and pg.is_visible(".dock"))
 
+        # ---- スマホ：読む＋ダブルタップで編集（PC は今までどおり） ----
+        check("PC は最初から編集できる", pg.evaluate("()=>document.querySelector('#ed').contentEditable") == "true" and not pg.is_visible("#bEditDone"))
+        mctx, mp = dev(touch=True)
+        mcdp = mctx.new_cdp_session(mp)
+        def tap(x, y):
+            mcdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            mcdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        editable = lambda: mp.evaluate("()=>document.querySelector('#ed').contentEditable") == "true"
+        check("スマホはノートを開くと読む状態（編集できない・書式ボタンなし）", not editable() and not mp.is_visible("#tools"))
+        box = mp.evaluate("()=>{const p=document.querySelector('#ed p');const r=p.getBoundingClientRect();return [r.left+30,r.top+r.height/2]}")
+        tap(*box); mp.wait_for_timeout(600)
+        check("1回のタップでは編集にならず、案内を出す", not editable() and "ダブルタップで編集" in mp.inner_text("#toast"))
+        tap(*box); mp.wait_for_timeout(120); tap(*box); mp.wait_for_timeout(300)
+        check("ダブルタップで編集になる", editable() and mp.is_visible("#tools") and mp.is_visible("#bEditDone") and mp.evaluate("()=>document.activeElement.id") == "ed")
+        before = mp.evaluate("()=>document.querySelector('#ed p').textContent")
+        mp.keyboard.type("★"); mp.wait_for_timeout(200)
+        after = mp.evaluate("()=>document.querySelector('#ed p').textContent")
+        check("ダブルタップした場所に文字が入る", "★" in after and not after.endswith("★") and len(after) == len(before) + 1, after[:30])
+        mp.click("#bEditDone"); mp.wait_for_timeout(200)
+        check("完了で読む状態に戻る", not editable() and not mp.is_visible("#tools"))
+        mp.click(".sw"); mp.wait_for_timeout(150); mp.click(".sw"); mp.wait_for_timeout(150)
+        check("暗記ツールを切ると読む状態", not editable())
+        mp.click("#bNew"); mp.wait_for_timeout(300)
+        check("新しいノートは編集状態で始まる", editable())
+        mp.click("#bBak"); mp.click("#dtSet"); mp.click("[data-mclose]"); mp.wait_for_timeout(150)
+        check("この端末の設定で、ダブルタップ編集を切れる", editable() and not mp.is_visible("#bEditDone"))
+        mctx.close()
+
         # ---- スワイプで一覧 ----
         ctx, pg = dev(touch=True)
         cdp = ctx.new_cdp_session(pg)
