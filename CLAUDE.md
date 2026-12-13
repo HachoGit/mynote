@@ -17,7 +17,7 @@
 | `index.html` | アプリ本体 |
 | `sw.js` | Service Worker。同一オリジンはネット優先＋キャッシュ、Google Fonts はキャッシュ優先。**リリースのたびに `VERSION` を上げる** |
 | `manifest.webmanifest`, `icon-*.png` | PWA 設定とアイコン |
-| `tests/run_tests.py` | Playwright の動作テスト（模擬 GitHub、83項目） |
+| `tests/run_tests.py` | Playwright の動作テスト（模擬 GitHub、86項目） |
 
 公開先：利用者の GitHub Pages（public リポジトリ）。利用者はブラウザから「Add file → Upload files」でファイルを差し替えて更新している（git コマンドには慣れていない前提で案内する）。
 
@@ -95,7 +95,8 @@ recdel = {記録id: 取り消した時刻}                  // 取り消しを�
 
 **表示**
 - フォントは Noto Sans JP。文字サイズは `--fs`、100% ＝ 14.4px（利用者の要望で、元の 16px の 90% を標準にした）。見出しなどは `--fs` の倍率。**フォントを端末標準に変える案は不採用（元に戻すよう言われた）**
-- ヘッダー、タイトル行（フォルダ選択＋タイトル）、暗記ツールのスイッチは sticky。編集中は書式ボタンもその下に sticky
+- タイトル欄（利用者が選んだ形 A）：1行目にフォルダの小さな選択（丸いボタン風）と文字数、その下にタイトルを**横幅いっぱい・17px 太字・折り返しあり**（`textarea` を中身の高さに合わせる `fitTitle()`。改行は入れず、Enter で本文へ）。以前はフォルダ選択が横に並んで長いタイトルが切れていた
+- ヘッダー、タイトル欄、暗記ツールのスイッチは sticky。編集中は書式ボタンもその下に sticky
 - viewport に `interactive-widget=resizes-content`。Android の Chrome は既定ではキーボードを出しても画面の大きさを計算し直さないため、編集中にスクロールすると sticky の書式ボタンが画面外へずれていた。キーボード表示中（高さが8割未満に縮み、入力欄にいるとき）は `body.kbd` で画面下のバーを隠す
 
 **ノート管理**

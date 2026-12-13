@@ -35,15 +35,16 @@ header button{color:#fff;font-size:14px;font-weight:500}
 header button:hover{background:#ffffff1a}
 main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:10px}
-.titlebox{margin-bottom:0;display:flex;align-items:center;gap:8px;padding:4px 12px}
-.titlebox input{flex:1;border:0;background:none;font-size:16px;font-weight:700;padding:10px 0}
-.titlebox small{color:var(--sub);font-size:13px;white-space:nowrap}
-.titlebox.dup input{color:var(--red)}
-.titlebox.dup small{color:var(--red);display:inline!important;font-weight:700}
+.titlebox{margin-bottom:0;display:block;padding:0 12px 8px}
+.titlebox textarea{display:block;width:100%;border:0;background:none;font-size:17px;font-weight:700;line-height:1.4;padding:2px 0;resize:none;overflow:hidden;color:var(--ink);font-family:inherit}
+.titlebox textarea:read-only{cursor:default}
+#tlen{margin-left:auto;color:var(--sub);font-size:12px;white-space:nowrap}
+.titlebox.dup textarea{color:var(--red)}
+.tcard.dup #tlen{color:var(--red);font-weight:700}
 .stick{position:sticky;top:var(--hh,44px);z-index:4;background:var(--bg);margin:0 -10px;padding:10px 10px 0}
-.tcard{display:flex;align-items:center}
-.tcard .fsel{padding:0 0 0 12px;flex:none;max-width:42%}
-.tcard .titlebox{flex:1}
+.tcard{display:block}
+.tcard .fsel{padding:6px 12px 0;font-size:12px}
+.tcard .fsel select{font-size:13px;min-height:30px;padding:2px 6px;border-radius:14px;max-width:60%}
 .opts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:3px 0;height:50px}
 .sw{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:500;padding:0 6px;min-height:44px;cursor:pointer;user-select:none}
 .sw input{position:absolute;opacity:0}
@@ -190,11 +191,11 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
 .modal textarea{width:100%;height:180px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:8px;font-size:13px}
 .modal .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .modal .row .p{background:var(--bar);color:#fff}
-.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#222a;backdrop-filter:blur(6px);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:12}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#222a;backdrop-filter:blur(6px);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:12;width:max-content;max-width:calc(100vw - 32px);text-align:center}
 .toast.on{opacity:1}
 .note{font-size:13px;color:var(--sub);margin:10px 4px 0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(max-width:600px){header h1{font-size:16px}.titlebox small{display:none}}
+@media(max-width:600px){header h1{font-size:16px}}
 @media(max-width:420px){.dock .in{gap:6px}.zoom button{min-width:34px}.zoom span{width:40px}.dock .nav .ghost{padding:0 10px}.dock .big{padding:0 10px}.dock .stat{font-size:12px}.dock .stat span{display:block;margin:0}.zoom span{width:38px;font-size:12px}.zoom button{min-width:32px}}
 </style>
 </head>
@@ -210,10 +211,9 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
   <div class="stick" id="stick">
   <div class="warnbar" id="warnBar" hidden>保存に失敗しました。端末の空き容量を確認し、「同期・保存」からバックアップを取ってください。</div>
   <div class="card tcard">
-  <div class="fsel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><select id="fsel" aria-label="フォルダ"></select></div>
+  <div class="fsel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg><select id="fsel" aria-label="フォルダ"></select><small id="tlen">0/40</small></div>
   <div class="titlebox">
-    <input id="title" maxlength="40" placeholder="ノートのタイトル" aria-label="タイトル">
-    <small id="tlen">0/40</small>
+    <textarea id="title" rows="1" maxlength="40" placeholder="ノートのタイトル" aria-label="タイトル" spellcheck="false"></textarea>
   </div>
   </div>
   <div class="marks" id="marks" role="button" tabindex="0" aria-label="暗記の記録を見る"></div>
@@ -411,6 +411,7 @@ function load(){
   /* 表示用に整えた形をそのまま保存形にする（開いただけで「編集した」扱いにしない） */
   {const canon=ed.innerHTML.replace(/ id="sec\d+"/g,'');if(canon!==n.html)n.html=canon}
   checkTitle();
+  fitTitle();
   renderMarks();
   renderFsel();
   refresh();
@@ -443,12 +444,16 @@ ed.addEventListener('keydown',e=>{
 const okTitle=n=>titleDup(title.value,n.folder,n.id)?n.title:title.value;
 function checkTitle(){
   const dup=titleDup(title.value,cur().folder,cur().id);
-  $('.titlebox').classList.toggle('dup',dup);
+  $('.titlebox').classList.toggle('dup',dup);$('.tcard').classList.toggle('dup',dup);
   $('#tlen').textContent=dup?'同じ名前があります':title.value.length+'/40';
   return dup;
 }
-title.addEventListener('input',()=>{checkTitle();persist()});
-title.addEventListener('blur',()=>{if(checkTitle()){toast(`このフォルダに「${title.value}」はすでにあります`);title.value=cur().title;checkTitle()}});
+/* タイトルは折り返して全部見せる（高さを中身に合わせる）。改行は入れない */
+function fitTitle(){title.style.height='auto';title.style.height=title.scrollHeight+'px'}
+title.addEventListener('input',()=>{if(/[\r\n]/.test(title.value)){const p=title.selectionStart;title.value=title.value.replace(/[\r\n]+/g,' ');title.setSelectionRange(p,p)}fitTitle();checkTitle();persist()});
+title.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ed.focus()}});
+addEventListener('resize',fitTitle);
+title.addEventListener('blur',()=>{if(checkTitle()){toast(`このフォルダに「${title.value}」はすでにあります`);title.value=cur().title;checkTitle();fitTitle()}});
 
 /* 暗記ツール */
 const memo=$('#memo');

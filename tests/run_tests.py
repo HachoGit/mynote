@@ -276,6 +276,15 @@ def main():
         check("この端末の設定で、ダブルタップ編集を切れる", editable() and not mp.is_visible("#bEditDone"))
         mctx.close()
 
+        # ---- タイトルの見やすさ ----
+        pg.click("#bNew"); pg.fill("#title", "001 1-1 テスト用の少し長めの理論名（法32①）の確認用")
+        h = pg.evaluate("()=>{const t=document.querySelector('#title');return [t.clientHeight,t.scrollHeight,parseFloat(getComputedStyle(t).lineHeight)]}")
+        check("長いタイトルは折り返して全部見える", h[0] >= h[2] * 1.9 and h[1] <= h[0] + 1, str(h))
+        pg.click("#title"); pg.keyboard.press("End"); pg.keyboard.press("Enter"); pg.wait_for_timeout(100)
+        check("タイトルに改行は入らない", "\n" not in pg.input_value("#title"))
+        w = pg.evaluate("()=>[document.querySelector('#title').getBoundingClientRect().width,document.querySelector('.tcard').getBoundingClientRect().width]")
+        check("タイトルは横幅いっぱいを使う", w[0] > w[1] * 0.85, str(w))
+
         # ---- スワイプで一覧 ----
         ctx, pg = dev(touch=True)
         cdp = ctx.new_cdp_session(pg)
