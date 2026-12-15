@@ -525,9 +525,20 @@ function renderMarks(){
   const rs=recsOf(cur().id),c=rs.length;
   $('#marks').innerHTML=squaresHTML(c)+`<small>${c}回${c?'・最終 '+new Date(rs[c-1].t).toLocaleDateString('ja-JP',{month:'numeric',day:'numeric'}):''}</small>`;
 }
+/* 一覧のマス：10回を超えたら別の色で1マス目から塗り直す。同じフォルダで一番多いノートに足りない分はその周の色の枠だけ */
+const LAP=['#30a14e','#2f6fd6','#8250df','#d4701c'];
+const lapAt=(c,i)=>c>i?Math.floor((c-1-i)/10)+1:0;
+const lapCol=l=>LAP[(l-1)%LAP.length];
+function folderMax(f){let m=0;for(const n of st.notes)if(!n.trash&&validF(n.folder)===f)m=Math.max(m,recsOf(n.id).length);return m}
 function listSquares(id,folder){
-  const c=recsOf(id).length;let h='';
-  for(let i=0;i<10;i++)h+=`<span class="sq${i<c?' on':''}"></span>`;
+  const n=st.notes.find(x=>x.id===id),c=recsOf(id).length,m=n?folderMax(validF(n.folder)):c;let h='';
+  for(let i=0;i<10;i++){
+    const a=lapAt(c,i),b=lapAt(m,i),st2=[];
+    if(a)st2.push('background:'+lapCol(a));
+    if(b>a)st2.push('box-shadow:inset 0 0 0 1.5px '+lapCol(a+1));
+    if(b>a&&!a)st2.push('background:transparent');
+    h+=`<span class="sq${a?' on':''}${b>a?' gap':''}"${st2.length?` style="${st2.join(';')}"`:''}></span>`;
+  }
   return `<span class="sqs">${h}<em>${c}回${folder?'・'+esc(folder):''}</em></span>`;
 }
 let atT=null;

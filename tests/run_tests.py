@@ -200,6 +200,8 @@ def main():
         pg.click("#bList"); pg.wait_for_timeout(300)
         row = pg.locator("#list li.nt.cur")
         check("ノート一覧にもマスと回数を出す", row.locator(".sqs .sq.on").count() == 10 and "10回" in row.inner_text(), row.inner_text())
+        others = pg.evaluate("""()=>{const r=document.querySelector('#list li.nt.cur');return [...r.parentElement.querySelectorAll('li.nt:not(.cur)')].map(li=>[li.querySelectorAll('.sq.on').length,li.querySelectorAll('.sq.gap').length])}""")
+        check("同じフォルダで一番多いノートに足りない分を枠で出す", len(others) > 0 and all(o + g == 10 for o, g in others), str(others))
         pg.click("#drawer .bk", position={"x": 390, "y": 400}); pg.wait_for_timeout(300)
         reset()
         for _ in range(6): pg.click("#bNext"); pg.wait_for_timeout(60)
