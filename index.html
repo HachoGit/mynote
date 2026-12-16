@@ -94,6 +94,9 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
 .memo #ed h2{scroll-margin-top:calc(var(--hh,44px) + var(--sh,120px) + 8px)}
 #ed:empty::before{content:"ここに理論を入力、またはマイノートから貼り付け";color:var(--sub)}
 .r{background:transparent;color:inherit;border:1px solid var(--red);padding:0 .5em;border-radius:2px;-webkit-box-decoration-break:slice;box-decoration-break:slice}
+#ed .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:2px .3em;line-height:1.9}
+#ed .frac>.fn{border-bottom:1px solid currentColor;padding:0 .3em 2px}
+#ed .frac>.fd{padding:2px .3em 0}
 .memo .r{cursor:pointer;user-select:none;transition:background .15s,color .15s}
 .memo .r:not(.open),.memo .r:not(.open) *{color:transparent!important;background:var(--red)!important;text-shadow:none!important}
 
@@ -397,7 +400,9 @@ function normalize(root=ed){
     }
   });
   root.querySelectorAll('.r .r').forEach(x=>x.replaceWith(...x.childNodes));
-  root.querySelectorAll('span:not(.r):not(.t)').forEach(x=>x.replaceWith(...x.childNodes));
+  root.querySelectorAll('.frac').forEach(f=>{if(!f.querySelector(':scope>.fn')||!f.querySelector(':scope>.fd')||!f.textContent.trim())f.replaceWith(...f.childNodes)});
+  root.querySelectorAll('.fn,.fd').forEach(x=>{if(!x.parentElement.classList.contains('frac'))x.replaceWith(...x.childNodes)});
+  root.querySelectorAll('span:not(.r):not(.t):not(.frac):not(.fn):not(.fd)').forEach(x=>x.replaceWith(...x.childNodes));
   root.querySelectorAll('.t').forEach(x=>{if(!x.parentElement.closest('.r')||!x.textContent.trim())x.replaceWith(...x.childNodes)});
   root.querySelectorAll('.r').forEach(r=>{if(!r.textContent.trim())r.replaceWith(...r.childNodes)});
   mergeR(root);
@@ -716,6 +721,17 @@ let lastRaw='';
 const BLOCK=/^(p|div|li|tr|blockquote|dt|dd|section|article|h[1-6]|ol|ul|table|tbody)$/;
 const cls=(n,c)=>n.classList&&n.classList.contains(c);
 /* red: false=通常 / 'wrap'=文字ごとに赤で囲む / 'in'=すでに赤の中 */
+/* 分数：スタディングは「inline-block の枠の中に、下線つきの block（分子）と block（分母）」で表す */
+function fracParts(n){
+  if(cls(n,'frac')){const a=n.querySelector(':scope>.fn'),b=n.querySelector(':scope>.fd');return a&&b?[a,b]:null}
+  const disp=el=>(el.style?.display||'')||((el.getAttribute('data-mce-style')||'').match(/display:\s*([\w-]+)/)||[])[1]||'';
+  if(disp(n)!=='inline-block')return null;
+  if([...n.childNodes].some(c=>c.nodeType===3&&c.nodeValue.trim()))return null;
+  const k=[...n.children];
+  if(k.length!==2||!k.every(c=>disp(c)==='block'))return null;
+  const bb=k[0].style?.borderBottomStyle||((k[0].getAttribute('data-mce-style')||'').match(/border-bottom:\s*\d/)?'solid':'');
+  return bb&&bb!=='none'?k:null;
+}
 function walk(node,red){
   let out='';
   for(const n of node.childNodes){
@@ -729,6 +745,8 @@ function walk(node,red){
     if(/^(script|style|meta|title|head)$/.test(tag))continue;
     if(n.id==='mokuji'||cls(n,'mokuji')||n.id==='toc')continue; /* スタディングの目次はこのアプリで作り直す */
     if(tag==='br'){out+='<br>';continue}
+    const fp=fracParts(n);
+    if(fp){out+=`<span class="frac"><span class="fn">${walk(fp[0],red)}</span><span class="fd">${walk(fp[1],red)}</span></span>`;continue}
     const isR=tag==='mark'||cls(n,'span-memory')||cls(n,'r')||redBg(n);
     let inner;
     if(isR&&!red){

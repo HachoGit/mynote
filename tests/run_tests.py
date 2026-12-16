@@ -278,6 +278,17 @@ def main():
         check("この端末の設定で、ダブルタップ編集を切れる", editable() and not mp.is_visible("#bEditDone"))
         mctx.close()
 
+        # ---- 分数の貼り付け（スタディングと同じ構造の架空の式） ----
+        FRAC = """<html><body><!--StartFragment--><p style="margin:0">　架空の割合は次による。</p><p style="margin:0"><span data-mce-style="display: inline-block; vertical-align: middle; text-align: center;" style="display: inline-block; vertical-align: middle;"><span data-mce-style="display: block; border-bottom: 1px solid #333;" style="display: block; border-bottom: 1px solid rgb(51, 51, 51);">上の段の<span class="span-memory touch" style="border: 1px solid rgb(221, 0, 0);">サンプル額</span></span><span data-mce-style="display: block;" style="display: block;">下の段の<span class="span-memory touch" style="border: 1px solid rgb(221, 0, 0);">サンプル合計</span></span></span><br></p><p>（注）続きの文。</p><!--EndFragment--></body></html>"""
+        pg.click("#bNew"); pg.click("#ed"); paste(pg, FRAC)
+        fr = pg.evaluate("""()=>{const f=document.querySelector('#ed .frac');if(!f)return null;const a=f.querySelector('.fn'),b=f.querySelector('.fd');
+          return [a.textContent,b.textContent,a.querySelectorAll('.r').length,b.querySelectorAll('.r').length,a.getBoundingClientRect().bottom<=b.getBoundingClientRect().top+1]}""")
+        check("分数は分子と分母に分けて取り込む", fr and fr[0] == "上の段のサンプル額" and fr[1] == "下の段のサンプル合計" and fr[2] == 1 and fr[3] == 1, str(fr))
+        check("分子が分母の上に出る", fr and fr[4], str(fr))
+        pg.wait_for_timeout(600)
+        pg.click("#bList"); pg.wait_for_timeout(300); pg.click("#list li.nt.cur button"); pg.wait_for_timeout(400)
+        check("分数は保存して開き直しても残る", pg.evaluate("()=>!!document.querySelector('#ed .frac>.fn .r')"))
+
         # ---- タイトルの見やすさ ----
         pg.click("#bNew"); pg.fill("#title", "001 1-1 テスト用の少し長めの理論名（法32①）の確認用")
         h = pg.evaluate("()=>{const t=document.querySelector('#title');return [t.clientHeight,t.scrollHeight,parseFloat(getComputedStyle(t).lineHeight)]}")
