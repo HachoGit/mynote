@@ -173,6 +173,14 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
 .warnbar[hidden]{display:none}
 .kbd .dock{display:none}
 .reading .tools{display:none}
+/* スマホでダブルタップして編集するときは、上の帯・タイトル欄・スイッチ行を上へ逃がして本文を広くする */
+.fslide header,.fslide #stick{transform:translateY(calc(-1 * (var(--hh,44px) + var(--sh,120px))));transition:transform .22s ease-out}
+.fslide .tools,.focus .tools{top:0}
+.fslide .tools{transition:top .22s ease-out}
+.focus header,.focus #stick{position:relative;top:auto}
+.focus main{min-height:calc(100vh + var(--hh,44px) + var(--sh,120px))} /* 短いノートでも帯などを画面の外へ出せるように */
+@keyframes fdown{from{transform:translateY(calc(-1 * (var(--hh,44px) + var(--sh,120px))))}to{transform:none}}
+.fin header,.fin #stick{animation:fdown .22s ease-out}
 .tools{flex-wrap:nowrap}
 @media(max-width:600px){.tools{gap:3px;padding:6px 4px}.tools button{padding:0 6px;min-width:36px;font-size:13px}}
 .tools .donebtn{margin-left:auto;background:var(--bar);color:#fff;border-color:var(--bar);font-weight:700}
@@ -588,8 +596,29 @@ const touchFirst=matchMedia('(hover: none) and (pointer: coarse)').matches;
 let dtPref=null;try{dtPref=localStorage.getItem(DTKEY)}catch(e){}
 let dtOn=dtPref==='on'?true:dtPref==='off'?false:touchFirst;
 let reading=dtOn;
+/* 編集用の広い表示（ダブルタップで編集に入ったときだけ） */
+let focusT=null;
+function setFocus(on){
+  const b=document.body,was=b.classList.contains('focus')||b.classList.contains('fslide');
+  clearTimeout(focusT);
+  if(on){
+    if(was)return;
+    b.classList.remove('fin');b.classList.add('fslide');
+    focusT=setTimeout(()=>{
+      const h=hdr.offsetHeight+stk.offsetHeight,y=scrollY;
+      b.classList.add('focus');b.classList.remove('fslide');
+      if(y<h)scrollBy(0,h-y); /* 一番上の近くでは、帯などが本文の上に戻ってこないようにずらす */
+    },230);
+  }else{
+    if(!was)return;
+    const sliding=b.classList.contains('fslide');
+    b.classList.remove('focus','fslide');
+    if(!sliding){b.classList.add('fin');focusT=setTimeout(()=>b.classList.remove('fin'),260)}
+  }
+}
 function applyMode(){
   const rd=dtOn&&reading&&!memo.checked;
+  if(rd||memo.checked||!dtOn)setFocus(false);
   document.body.classList.toggle('reading',rd);
   ed.contentEditable=(memo.checked||rd)?'false':'true';
   title.readOnly=memo.checked||rd;
@@ -610,7 +639,7 @@ function enterEdit(x,y){
   /* 書式ボタンが出て本文が下にずれる前に、カーソルの位置を決めておく */
   const r=x==null?null:rangeAt(x,y);
   const top0=ed.getBoundingClientRect().top;
-  reading=false;applyMode();
+  reading=false;applyMode();setFocus(true);
   const dy=ed.getBoundingClientRect().top-top0;if(dy)scrollBy(0,dy); /* 指の下の文字がずれないように */
   suppressUntil=Date.now()+600;
   ed.focus({preventScroll:true});
