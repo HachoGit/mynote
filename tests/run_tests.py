@@ -303,6 +303,40 @@ def main():
         w = pg.evaluate("()=>[document.querySelector('#title').getBoundingClientRect().width,document.querySelector('.tcard').getBoundingClientRect().width]")
         check("タイトルは横幅いっぱいを使う", w[0] > w[1] * 0.85, str(w))
 
+        # ---- 暗記の記録のまとめ（その日最初の表示・ダッシュボード） ----
+        import time as _t
+        now = int(_t.time() * 1000); D = 86400000
+        recs = {}
+        def add(note, ago):
+            recs[f"r{len(recs)}"] = {"n": note, "t": now - ago * D}
+        for note in ("a", "b", "c"): add(note, 1)
+        add("a", 1)                      # 昨日：3題・4回
+        for note in ("a", "b"): add(note, 2)   # おととい：2題
+        add("b", 3)                      # 3日前：1題
+        add("e", 10)                     # 4日前は空き。e は10日やっていない
+        seed = json.dumps({"notes": [{"id": i, "title": "架空の理論" + i, "html": "<p>x</p>", "updated": 1, "folder": ""} for i in "abcde"],
+                           "folders": [], "cur": "a", "zoom": 100, "open": {}, "recs": recs, "deleted": {"s1": 1}})
+        _, sp = dev(legacy=seed, touch=True)
+        sp.wait_for_timeout(300)
+        body = lambda: sp.inner_text("#stBody")
+        check("その日最初に開くと昨日の題数を出す", sp.is_visible("#stDlg") and "昨日は3題覚えました" in body(), sp.is_visible("#stDlg") and body())
+        check("連続日数と最少の題数を右上に出す", "3日連続 1題以上暗記中" in body(), body())
+        check("直近14日のグラフ", sp.locator("#stBody .bars i").count() == 14)
+        colors = sp.evaluate("()=>[getComputedStyle(document.querySelector('#stBody .head .num')).color,getComputedStyle(document.querySelector('#stBody .streak span')).backgroundColor]")
+        check("題数は橙、連続表示は黄色", colors == ["rgb(240, 102, 28)", "rgb(255, 239, 173)"], str(colors))
+        sp.click("#stClose"); sp.wait_for_timeout(200)
+        sp.reload(); sp.wait_for_timeout(800)
+        check("同じ日の2回目は出さない", not sp.is_visible("#stDlg"))
+        sp.click("#bList"); sp.wait_for_timeout(300); sp.click("#bStats"); sp.wait_for_timeout(300)
+        check("一覧からダッシュボードを開ける（総暗記回数・今日・30日）", sp.is_visible("#stDlg") and "総暗記回数\n8回" in body() and "今日\n0題" in body()
+              and sp.locator("#stBody .bars i").count() == 30 and "未暗記 1件" in body(), body())
+        sp.go_back(); sp.wait_for_timeout(300)
+        check("戻る操作でダッシュボードを閉じる", not sp.is_visible("#stDlg") and sp.url.startswith(URL))
+        sp.click("#bList"); sp.wait_for_timeout(300); sp.click("#bStats"); sp.wait_for_timeout(300)
+        check("7日以上やっていないノートだけ並ぶ", sp.locator("#stBody .old").count() == 1, str(sp.locator("#stBody .old").count()))
+        sp.click("#stBody .old >> nth=0"); sp.wait_for_timeout(300)
+        check("しばらくやっていないノートをタップして開く", not sp.is_visible("#stDlg") and sp.input_value("#title") == "架空の理論e", sp.input_value("#title"))
+
         # ---- スワイプで一覧 ----
         ctx, pg = dev(touch=True)
         cdp = ctx.new_cdp_session(pg)
