@@ -217,7 +217,8 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
 #stBody .old{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border-radius:0;border-top:1px solid var(--line);padding:6px 2px;font-size:14px}
 #stBody .old span:last-child{flex:none;color:var(--sub);font-size:13px}
 #stDlg .row{position:sticky;bottom:-18px;background:var(--paper);margin:10px 0 -18px;padding:8px 0 18px}
-.pn .stbtn{margin:10px 12px 0;border:1px solid var(--line);text-align:left;font-size:15px;font-weight:500;flex:none}
+.pn .stbtn{margin:10px 12px 0;border:1px solid var(--line);text-align:left;font-size:15px;font-weight:500;flex:none;display:flex;align-items:center;gap:8px}
+.pn .stbtn svg{width:20px;height:20px;flex:none}
 .modal .box{background:var(--paper);border-radius:12px;padding:18px;width:min(560px,100%)}
 .modal h2{font-size:17px;margin:0 0 6px}
 .modal p{font-size:14px;color:var(--sub);margin:0 0 10px}
@@ -286,7 +287,7 @@ main{flex:1;width:100%;max-width:960px;margin:0 auto;padding:0 10px 110px}
   <div class="pn">
     <div class="hd"><h2>ノート</h2><span><button id="bOrg">整理</button><button id="bNewF">＋ フォルダ</button></span></div>
     <p class="tip" id="orgTip" hidden>整理中：名前の変更・削除ができます。削除したノートはゴミ箱から戻せます。</p>
-    <button class="stbtn" id="bStats">📊 暗記の記録</button>
+    <button class="stbtn" id="bStats"><svg viewBox="0 0 24 24" fill="none" stroke="#30a14e" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16v-8"/></svg>ダッシュボード</button>
     <input id="q" placeholder="タイトル・本文を検索" aria-label="検索">
     <ul id="list"></ul>
   </div>
@@ -637,7 +638,7 @@ function renderStats(){
     const old=notes.filter(n=>last[n.id]&&today-dayNo(last[n.id])>=7).sort((a,b)=>last[a.id]-last[b.id]).slice(0,5);
     const never=notes.filter(n=>!last[n.id]).length;
     const row=n=>`<button class="old" data-open="${esc(n.id)}"><span>${esc(tName(n))}（${esc(fName(validF(n.folder)))}）</span><span>${today-dayNo(last[n.id])}日前</span></button>`;
-    h=`<h2 class="stt">暗記の記録</h2>${streak}
+    h=`<h2 class="stt">ダッシュボード</h2>${streak}
 <div class="grid"><div class="cell wide">総暗記回数${num(Object.keys(st.recs||{}).length,'回')}</div>
 <div class="cell">今日${num(daiOf(m,today),'題')}</div><div class="cell">今週${num(kaiSum(m,monday,today),'回')}</div></div>
 <div class="lbl"><span>直近30日の暗記数（題）</span><span>最大 ${g.max}題</span></div>${g.html}
